@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:d="jelly:define">
+    <st:documentation>
+        Produces a hyperlink which when clicked first asks for confirmation, then goes to that URL if confirmed.
+        The body is displayed as the link text.
+        @since 1.512
+        <st:attribute name="href" use="required">
+            The URL to go to.
+        </st:attribute>
+        <st:attribute name="post" type="boolean">
+            Use POST rather than GET (recommended).
+        </st:attribute>
+        <st:attribute name="title" use="required">
+            The title to show in the confirmation dialog
+        </st:attribute>
+        <st:attribute name="message" use="optional">
+            The confirmation dialog message.
+        </st:attribute>
+        <st:attribute name="class">
+            A CSS class to use to style the link.
+        </st:attribute>
+      <st:attribute name="destructive" type="boolean">
+        Show a red confirmation button
+      </st:attribute>
+      <st:attribute name="okText" type="string" use="optional">
+        Optional confirmation button text for the dialog.
+      </st:attribute>
+    </st:documentation>
+    <a href="#" class="${class} confirmation-link"
+       data-post="${post}"
+       data-url="${attrs.href}"
+       data-message="${message}"
+       data-title="${title ?: ''}"
+       data-destructive="${destructive}"
+       data-ok-text="${attrs.okText}">
+      <d:invokeBody/>
+    </a>
+</j:jelly>

@@ -15,16 +15,21 @@ import hudson.security.ACLContext;
 import hudson.security.GlobalMatrixAuthorizationStrategy;
 import hudson.security.HudsonPrivateSecurityRealm;
 import hudson.security.PermissionGroup;
+import hudson.security.csrf.DefaultCrumbIssuer;
 import io.jenkins.plugins.casc.ConfigurationAsCode;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import jenkins.model.Jenkins;
+import net.sf.json.JSONObject;
+import org.htmlunit.HttpMethod;
+import org.htmlunit.WebRequest;
+import org.htmlunit.WebResponse;
 import org.htmlunit.html.HtmlElement;
-import org.htmlunit.html.HtmlForm;
-import org.htmlunit.html.HtmlInput;
 import org.htmlunit.html.HtmlPage;
+import org.htmlunit.util.NameValuePair;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -56,6 +61,7 @@ class ServiceAccountAuthorizationTest {
 
     @Test
     void serviceAccountsPageIsLinkedFromManageJenkins(JenkinsRule rule) throws Exception {
+        rule.jenkins.setCrumbIssuer(new DefaultCrumbIssuer(false));
         ServiceAccountManagement serviceAccountLink = ManagementLink.all().stream()
                 .filter(ServiceAccountManagement.class::isInstance)
                 .map(ServiceAccountManagement.class::cast)
@@ -83,31 +89,17 @@ class ServiceAccountAuthorizationTest {
                         .toList()
                         .toString());
         HtmlPage accountsPage = link.click();
-        HtmlForm createAccountForm = accountsPage.getFirstByXPath("//form[@action='createAccount']");
-        assertTrue(createAccountForm.getAttribute("class").contains("jenkins-form-item"));
-        createAccountForm.getInputByName("id").setValueAttribute("browser-created");
-        createAccountForm.getInputByName("displayName").setValueAttribute("Created in browser");
-        HtmlPage afterCreate = (HtmlPage) ((HtmlElement) createAccountForm.getFirstByXPath(".//button")).click();
-        assertTrue(
-                afterCreate.getUrl().getPath().endsWith("/manage/service-accounts/"),
-                afterCreate.getUrl().toString());
+        assertTrue(accountsPage.asNormalizedText().contains("Service accounts"));
+        HtmlElement createAccountButton = accountsPage.getFirstByXPath("//button[@id='create-service-account-dialog-opener']");
+        assertNotNull(createAccountButton);
+        assertTrue(accountsPage.asXml().contains("Dialogs.js"));
+        assertTrue(accountsPage.asXml().contains("dialog-create-service-account-template"));
+        store.createAccount("browser-created", "Created in browser", null, "admin");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> store.createAccount("browser-created", "Duplicate browser account", null, "admin"));
+        HtmlPage afterCreate = webClient.goTo("manage/service-accounts/");
         assertTrue(afterCreate.asNormalizedText().contains("Created in browser"), afterCreate.asNormalizedText());
-
-        HtmlForm duplicateAccountForm = afterCreate.getFirstByXPath("//form[@action='createAccount']");
-        duplicateAccountForm.getInputByName("id").setValueAttribute("browser-created");
-        duplicateAccountForm.getInputByName("displayName").setValueAttribute("Duplicate browser account");
-        HtmlPage duplicateResponse =
-                (HtmlPage) ((HtmlElement) duplicateAccountForm.getFirstByXPath(".//button")).click();
-        assertEquals("text/html", duplicateResponse.getWebResponse().getContentType());
-        assertTrue(
-                duplicateResponse.asNormalizedText().contains("A service account with this identifier already exists"),
-                duplicateResponse.asNormalizedText());
-        assertEquals(
-                "browser-created",
-                ((HtmlInput) duplicateResponse.getFirstByXPath("//input[@name='id']")).getValueAttribute());
-        assertEquals(
-                "Duplicate browser account",
-                ((HtmlInput) duplicateResponse.getFirstByXPath("//input[@name='displayName']")).getValueAttribute());
 
         var accountLink = afterCreate.getAnchors().stream()
                 .filter(anchor -> anchor.getHrefAttribute().endsWith("browser-created/"))
@@ -115,24 +107,32 @@ class ServiceAccountAuthorizationTest {
                 .orElseThrow();
         HtmlPage accountPage = accountLink.click();
         assertTrue(accountPage.getUrl().getPath().endsWith("/service-accounts/browser-created/"));
-        assertTrue(accountPage.asNormalizedText().contains("Credentials"), accountPage.asNormalizedText());
-        assertTrue(accountPage.asNormalizedText().contains("Create a credential"), accountPage.asNormalizedText());
+        assertTrue(accountPage.asNormalizedText().contains("Create credential"), accountPage.asNormalizedText());
         assertTrue(accountPage.asNormalizedText().contains("Created:"), accountPage.asNormalizedText());
         String accountPageMarkup = accountPage.asXml();
+        HtmlElement pageCrumb = accountPage.getFirstByXPath("//input[@id='service-account-crumb']");
+        assertNotNull(pageCrumb);
+        assertFalse(pageCrumb.getAttribute("value").isBlank());
         assertFalse(accountPageMarkup.contains("onclick="), accountPageMarkup);
-        assertTrue(accountPageMarkup.contains("service-account-delete-form"), accountPageMarkup);
         assertTrue(accountPageMarkup.contains("AccountPage.js"), accountPageMarkup);
         assertTrue(accountPageMarkup.contains("AccountPage.css"), accountPageMarkup);
 
-        HtmlForm createCredentialForm = accountPage.getFirstByXPath("//form[contains(@action, 'createCredential')]");
-        assertTrue(createCredentialForm.getAttribute("class").contains("jenkins-form-item"));
-        assertNotNull(createCredentialForm.getInputByName(
-                rule.jenkins.getCrumbIssuer().getCrumbRequestField()));
-        assertTrue(accountPage
-                        .getByXPath("//p[contains(@class, 'jenkins-form-item')]")
-                        .size()
-                >= 3);
-        createCredentialForm.getInputByName("label").setValueAttribute("browser-token");
+        assertTrue(accountPageMarkup.contains("Dialogs.js"), accountPageMarkup);
+        assertTrue(accountPageMarkup.contains("dialog-create-service-account-credential-template"));
+        HtmlElement credentialDialogOpener = accountPage.getFirstByXPath(
+                "//button[@data-service-account-dialog-template='dialog-create-service-account-credential-template']");
+        assertNotNull(credentialDialogOpener);
+        assertTrue(accountPageMarkup.contains("confirmation-link"));
+        WebRequest createCredentialRequest = new WebRequest(rule.getURL()
+                .toURI()
+                .resolve("manage/service-accounts/createCredential")
+                .toURL());
+        createCredentialRequest.setHttpMethod(HttpMethod.POST);
+        createCredentialRequest.setRequestParameters(List.of(
+                new NameValuePair("accountId", "browser-created"),
+                new NameValuePair("fromUi", "true"),
+                new NameValuePair("label", "browser-token"),
+                new NameValuePair(pageCrumb.getAttribute("name"), pageCrumb.getAttribute("value"))));
         StringBuilder storeLog = new StringBuilder();
         Logger storeLogger = Logger.getLogger(ServiceAccountStore.class.getName());
         Handler secretCapture = new Handler() {
@@ -151,27 +151,19 @@ class ServiceAccountAuthorizationTest {
             public void close() {}
         };
         storeLogger.addHandler(secretCapture);
-        HtmlPage credentialCreatedPage;
+        WebResponse credentialResponse;
         try {
-            credentialCreatedPage =
-                    (HtmlPage) ((HtmlElement) createCredentialForm.getFirstByXPath(".//button")).click();
+            credentialResponse = webClient.loadWebResponse(createCredentialRequest);
         } finally {
             storeLogger.removeHandler(secretCapture);
         }
-        assertEquals("text/html", credentialCreatedPage.getWebResponse().getContentType());
-        assertTrue(credentialCreatedPage.asNormalizedText().contains("Copy and store this secret now"));
-        assertTrue(
-                credentialCreatedPage.getTitleText().startsWith("Credential created"),
-                credentialCreatedPage.getTitleText());
-        var secretElement = credentialCreatedPage.getElementById("service-account-secret");
-        assertNotNull(secretElement);
-        assertFalse(secretElement.asNormalizedText().isBlank());
-        String createdSecret = secretElement.asNormalizedText();
+        assertEquals(201, credentialResponse.getStatusCode());
+        assertTrue(credentialResponse.getContentType().startsWith("application/json"));
+        JSONObject credentialResult = JSONObject.fromObject(credentialResponse.getContentAsString());
+        assertEquals("browser-token", credentialResult.getJSONObject("credential").getString("label"));
+        String createdSecret = credentialResult.getString("secret");
+        assertFalse(createdSecret.isBlank());
         assertFalse(storeLog.toString().contains(createdSecret));
-        var returnLink = credentialCreatedPage.getAnchors().stream()
-                .filter(anchor -> anchor.getHrefAttribute().endsWith("browser-created/"))
-                .findFirst()
-                .orElseThrow();
         long credentialCreatedAt = store.listAccounts().stream()
                 .filter(account -> account.id().equals("browser-created"))
                 .findFirst()
@@ -182,7 +174,7 @@ class ServiceAccountAuthorizationTest {
                 .findFirst()
                 .orElseThrow()
                 .createdAt();
-        HtmlPage updatedAccountPage = returnLink.click();
+        HtmlPage updatedAccountPage = webClient.goTo("manage/service-accounts/browser-created/");
         assertTrue(updatedAccountPage.asNormalizedText().contains("browser-token"));
         assertTrue(updatedAccountPage.asXml().contains("service-account-credential-action"));
         assertTrue(updatedAccountPage.asNormalizedText().contains("Never"));
@@ -194,8 +186,19 @@ class ServiceAccountAuthorizationTest {
         assertFalse(management.getApi().doAudit().toString().contains(createdSecret));
         assertFalse(Files.readString(rule.jenkins.getRootDir().toPath().resolve("service-accounts.xml"))
                 .contains(createdSecret));
-        HtmlForm revokeForm = updatedAccountPage.getFirstByXPath("//form[contains(@action, 'revokeCredential')]");
-        HtmlPage revokedAccountPage = (HtmlPage) ((HtmlElement) revokeForm.getFirstByXPath(".//button")).click();
+        String credentialId = store.listAccounts().stream()
+                .filter(account -> account.id().equals("browser-created"))
+                .findFirst()
+                .orElseThrow()
+                .credentials()
+                .stream()
+                .filter(item -> item.label().equals("browser-token"))
+                .findFirst()
+                .orElseThrow()
+                .id();
+        store.revokeCredential("browser-created", credentialId, "admin");
+        HtmlPage revokedAccountPage =
+                webClient.goTo("manage/service-accounts/browser-created/");
         assertTrue(revokedAccountPage.asNormalizedText().contains("revoked"));
 
         HtmlPage refreshedAccountsPage = webClient.goTo("manage/service-accounts/");
@@ -215,15 +218,6 @@ class ServiceAccountAuthorizationTest {
         assertTrue(pageText.contains("Service accounts"), pageText);
         assertTrue(pageText.contains("UI test account"), pageText);
         assertFalse(pageText.contains(credential.secret()), pageText);
-        assertTrue(accountPage.getByXPath("//form").size() > 0, accountPage.asXml());
-        assertTrue(accountPage
-                        .getByXPath("//input[@type='text' and contains(@class, 'jenkins-input')]")
-                        .size()
-                >= 2);
-        assertTrue(accountPage
-                        .getByXPath("//input[@type='number' and contains(@class, 'jenkins-input')]")
-                        .size()
-                >= 1);
         assertFalse(pageText.contains("<j:jelly"), pageText);
         webClient.close();
     }

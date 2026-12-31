@@ -1,4 +1,4 @@
-document.addEventListener("DOMContentLoaded", function () {
+function initializeTableFilters() {
   document.querySelectorAll("table[data-filterable]").forEach(function (table) {
     var body = table.tBodies[0];
     if (!body) {
@@ -6,12 +6,12 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     var controls = Array.from(table.querySelectorAll("[data-filter-column]"));
-    var rows = Array.from(body.rows).filter(function (row) {
-      return !row.hasAttribute("data-filter-empty");
-    });
     var emptyRow = body.querySelector("[data-filter-empty]");
 
     function updateRows() {
+      var rows = Array.from(body.rows).filter(function (row) {
+        return !row.hasAttribute("data-filter-empty");
+      });
       rows.forEach(function (row) {
         var matches = controls.every(function (control) {
           var filter = control.value.trim().toLowerCase();
@@ -41,5 +41,14 @@ document.addEventListener("DOMContentLoaded", function () {
       control.addEventListener("input", updateRows);
       control.addEventListener("change", updateRows);
     });
+    table.addEventListener("service-account-table-updated", updateRows);
+    new MutationObserver(updateRows).observe(body, { childList: true });
+    updateRows();
   });
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initializeTableFilters, { once: true });
+} else {
+  initializeTableFilters();
+}

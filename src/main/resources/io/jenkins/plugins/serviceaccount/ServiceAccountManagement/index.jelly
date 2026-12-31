@@ -1,30 +1,47 @@
 <?jelly escape-by-default='true'?>
 <j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:l="/lib/layout" xmlns:f="/lib/form">
     <st:adjunct includes="io.jenkins.plugins.serviceaccount.ServiceAccountManagement.TableFilters"/>
+    <st:adjunct includes="io.jenkins.plugins.serviceaccount.ServiceAccountManagement.Dialogs"/>
     <l:layout title="Service Accounts">
         <l:main-panel>
-            <h1>Service accounts</h1>
-            <p>Manage Jenkins machine identities and their API credentials.</p>
-            <p><a href="auditLog">View audit log</a></p>
+            <l:settings-subpage width="wide" header="${null}" noDefer="true">
+                <j:if test="${it.canCreateAccounts}">
+                    <template id="dialog-create-service-account-template" data-title="Create service account">
+                        <f:form method="post" action="${rootURL}/manage/service-accounts/createAccount" class="jenkins-form">
+                            <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+                            <input type="hidden" name="fromUi" value="true"/>
+                            <f:entry title="Identifier">
+                                <f:textbox name="id" value="${it.creationId}" clazz="required" pattern="[a-z0-9][a-z0-9._-]{0,63}"/>
+                            </f:entry>
+                            <f:entry title="Display name">
+                                <f:textbox name="displayName" value="${it.creationDisplayName}" clazz="required"/>
+                            </f:entry>
+                            <f:entry title="Description">
+                                <f:textarea name="description" value="${it.creationDescription}"/>
+                            </f:entry>
+                            <f:bottomButtonBar>
+                                <f:submit value="Create account"/>
+                            </f:bottomButtonBar>
+                        </f:form>
+                    </template>
+                </j:if>
+                <l:app-bar title="Service accounts">
+                    <a class="jenkins-button" href="auditLog">View audit log</a>
+                    <j:if test="${it.canCreateAccounts}">
+                        <button id="create-service-account-dialog-opener"
+                                type="button"
+                                class="jenkins-button jenkins-button--primary">
+                            Create account
+                        </button>
+                    </j:if>
+                </l:app-bar>
+                <p>Manage Jenkins machine identities and their API credentials.</p>
 
-            <j:if test="${not empty(it.creationError)}">
-                <div class="jenkins-alert jenkins-alert-danger" role="alert">${it.creationError}</div>
-            </j:if>
+                <j:if test="${not empty(it.creationError)}">
+                    <div class="jenkins-alert jenkins-alert-danger" role="alert">${it.creationError}</div>
+                </j:if>
 
-            <j:if test="${it.canCreateAccounts}">
-                <h2>Create a service account</h2>
-                <f:form method="post" action="createAccount" class="jenkins-form-item">
-                    <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
-                    <input type="hidden" name="fromUi" value="true"/>
-                    <p class="jenkins-form-item"><label>Identifier <input class="jenkins-input" type="text" name="id" value="${it.creationId}" required="required" pattern="[a-z0-9][a-z0-9._-]{0,63}"/></label></p>
-                    <p class="jenkins-form-item"><label>Display name <input class="jenkins-input" type="text" name="displayName" value="${it.creationDisplayName}" required="required"/></label></p>
-                    <p class="jenkins-form-item"><label>Description <input class="jenkins-input" type="text" name="description" value="${it.creationDescription}"/></label></p>
-                    <div class="jenkins-form-item"><f:submit value="Create account"/></div>
-                </f:form>
-            </j:if>
-
-            <h2>Service accounts</h2>
-            <j:choose>
+                <j:choose>
                 <j:when test="${empty(it.accounts)}">
                     <p>No service accounts have been created.</p>
                 </j:when>
@@ -41,11 +58,13 @@
                                 <th><input class="jenkins-input" type="text" data-filter-column="1" aria-label="Filter by principal" placeholder="Filter principal"/></th>
                                 <th>
                                     <f:entry class="service-account-table-filter">
-                                    <select class="jenkins-select__input" data-filter-column="2" aria-label="Filter by status">
-                                        <option value="">All statuses</option>
-                                        <option value="enabled">Enabled</option>
-                                        <option value="disabled">Disabled</option>
-                                    </select>
+                                        <div class="jenkins-select">
+                                            <select class="jenkins-select__input" data-filter-column="2" aria-label="Filter by status">
+                                                <option value="">All statuses</option>
+                                                <option value="enabled">Enabled</option>
+                                                <option value="disabled">Disabled</option>
+                                            </select>
+                                        </div>
                                     </f:entry>
                                 </th>
                             </tr>
@@ -64,7 +83,8 @@
                         </tbody>
                     </table>
                 </j:otherwise>
-            </j:choose>
+                </j:choose>
+            </l:settings-subpage>
         </l:main-panel>
     </l:layout>
 </j:jelly>

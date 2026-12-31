@@ -4,7 +4,7 @@ This Jenkins plugin is being developed to provide independently managed machine 
 
 
 Service account management is available from **Manage Jenkins → Service Accounts** to users with the service-account view permission.
-The list page contains account creation, navigation, and an audit log; open an account to manage its credentials. Account, credential, and audit-log tables support live per-column filters, with text matching and selectable status or event filters. The audit log shows account and credential lifecycle events, actor, and readable timestamp. Events are retained for 90 days by default; configure the period in the service-account configuration, or set it to `0` to keep events indefinitely. Each account's API username is its authorization principal (`service-account-<id>`), shared by its independently revocable credentials; rotating credentials creates a new token secret without changing the username. New credential secrets are shown once on a separate confirmation page.
+The list page contains account creation, navigation, and an audit log; open an account to manage its credentials. Account, credential, and audit-log tables support live per-column filters, with text matching and selectable status or event filters. The audit log shows account and credential lifecycle events, actor, and readable timestamp. Events are retained for 90 days by default; configure the period in the service-account configuration, or set it to `0` to keep events indefinitely. Each account's API username is its authorization principal (`service-account-<id>`), shared by its independently revocable credentials; rotating credentials creates a new token secret without changing the username. The browser UI adds a newly created credential to the table without reloading and shows its secret once in the success dialog; the secret is not saved or available to reveal again after the dialog is closed.
 
 ## Configuration as Code
 
@@ -33,6 +33,8 @@ jenkins:
 
 The account ID must contain 1–64 lowercase letters, digits, dots, underscores, or hyphens. Provision credentials separately through the account management UI or API.
 
+Service-account principals live outside the configured security realm. Reserve the `service-account-<id>` namespace in external realms and add the principal names to the active authorization strategy where Jenkins permissions are granted. Authorization strategies or security realms that reject identities unknown to the realm may not resolve or authorize these principals as expected.
+
 ## Managing accounts and credentials through the API
 
 The management endpoints are relative to:
@@ -59,29 +61,20 @@ $JENKINS_URL/manage/service-accounts
 
 The API credential used for administration must belong to a principal granted the required Service Account permission by the active authorization strategy. An administrator can use a Jenkins API token for these requests. A service-account token can also be used if its principal has been explicitly granted the required management permission.
 
-Example setup for `curl` and `jq` using an administrator's Jenkins API token. Jenkins binds the default crumb to the authenticated user and HTTP session, so keep and reuse the cookie jar from the crumb request for subsequent calls. Fetch the crumb using the same credentials you will use for POST requests:
+Example setup for `curl` and `jq` using an administrator's Jenkins API token. Jenkins API-token authentication is exempt from the crumb for these API mutation routes, so the requests do not need a cookie jar or a crumb request:
 
 ```sh
 export JENKINS_URL="https://jenkins.example.com"
 export JENKINS_USER="admin"
 export JENKINS_API_TOKEN="..."
-COOKIE_JAR=$(mktemp)
-trap 'rm -f "$COOKIE_JAR"' EXIT
-
-CRUMB_JSON=$(curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" -c "$COOKIE_JAR" \
-  "$JENKINS_URL/crumbIssuer/api/json")
-CRUMB_FIELD=$(printf '%s' "$CRUMB_JSON" | jq -r .crumbRequestField)
-CRUMB=$(printf '%s' "$CRUMB_JSON" | jq -r .crumb)
 ```
 
 List accounts and inspect their credentials without revealing token secrets:
 
 ```sh
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
   "$JENKINS_URL/manage/service-accounts/api/accounts" | jq
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
   "$JENKINS_URL/manage/service-accounts/api/audit" | jq
 ```
 
@@ -89,15 +82,11 @@ Create an account and issue a credential:
 
 ```sh
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
-  -H "$CRUMB_FIELD: $CRUMB" \
   -H "Content-Type: application/json" \
   --data '{"id":"automation-deploy","displayName":"Deployment automation","description":"Deploys approved applications"}' \
   "$JENKINS_URL/manage/service-accounts/api/accounts/create"
 
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
-  -H "$CRUMB_FIELD: $CRUMB" \
   -H "Content-Type: application/json" \
   --data '{"label":"production-deploy","description":"Production deployment token","lifetimeDays":90}' \
   "$JENKINS_URL/manage/service-accounts/api/accounts/automation-deploy/credentials/create"
@@ -128,20 +117,14 @@ Update, disable, enable, revoke, or delete an account using the resource routes.
 
 ```sh
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
-  -H "$CRUMB_FIELD: $CRUMB" \
   -H "Content-Type: application/json" \
   --data '{"displayName":"Deployment automation","description":"Deploys approved applications"}' \
   "$JENKINS_URL/manage/service-accounts/api/accounts/automation-deploy/update"
 
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
-  -H "$CRUMB_FIELD: $CRUMB" \
   "$JENKINS_URL/manage/service-accounts/api/accounts/automation-deploy/disable"
 
 curl -fsS -u "$JENKINS_USER:$JENKINS_API_TOKEN" \
-  -b "$COOKIE_JAR" \
-  -H "$CRUMB_FIELD: $CRUMB" \
   "$JENKINS_URL/manage/service-accounts/api/accounts/automation-deploy/credentials/<credential-id-from-listing>/revoke"
 ```
 

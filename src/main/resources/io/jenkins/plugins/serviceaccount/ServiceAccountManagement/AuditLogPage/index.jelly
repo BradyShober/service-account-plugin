@@ -3,9 +3,9 @@
     <st:adjunct includes="io.jenkins.plugins.serviceaccount.ServiceAccountManagement.TableFilters"/>
     <l:layout title="Service Account Audit Log">
         <l:main-panel>
-            <p><a href="./">Back to service accounts</a></p>
-            <h1>Service account audit log</h1>
-            <j:choose>
+            <l:settings-subpage width="wide" header="${null}" noDefer="true">
+                <l:app-bar title="Service account audit log"/>
+                <j:choose>
                 <j:when test="${empty(it.events)}">
                     <p>No audit events are available within the configured retention period.</p>
                 </j:when>
@@ -25,16 +25,18 @@
                                 <th><input class="jenkins-input" type="text" data-filter-column="0" aria-label="Filter by time" placeholder="Filter time"/></th>
                                 <th>
                                     <f:entry class="service-account-table-filter">
-                                    <select class="jenkins-select__input" data-filter-column="1" aria-label="Filter by event">
-                                        <option value="">All events</option>
-                                        <option value="ACCOUNT_CREATED">Account created</option>
-                                        <option value="ACCOUNT_UPDATED">Account updated</option>
-                                        <option value="ACCOUNT_ENABLED">Account enabled</option>
-                                        <option value="ACCOUNT_DISABLED">Account disabled</option>
-                                        <option value="ACCOUNT_DELETED">Account deleted</option>
-                                        <option value="CREDENTIAL_CREATED">Credential created</option>
-                                        <option value="CREDENTIAL_REVOKED">Credential revoked</option>
-                                    </select>
+                                        <div class="jenkins-select">
+                                            <select class="jenkins-select__input" data-filter-column="1" aria-label="Filter by event">
+                                                <option value="">All events</option>
+                                                <option value="ACCOUNT_CREATED">Account created</option>
+                                                <option value="ACCOUNT_UPDATED">Account updated</option>
+                                                <option value="ACCOUNT_ENABLED">Account enabled</option>
+                                                <option value="ACCOUNT_DISABLED">Account disabled</option>
+                                                <option value="ACCOUNT_DELETED">Account deleted</option>
+                                                <option value="CREDENTIAL_CREATED">Credential created</option>
+                                                <option value="CREDENTIAL_REVOKED">Credential revoked</option>
+                                            </select>
+                                        </div>
                                     </f:entry>
                                 </th>
                                 <th><input class="jenkins-input" type="text" data-filter-column="2" aria-label="Filter by account" placeholder="Filter account"/></th>
@@ -62,7 +64,8 @@
                         </tbody>
                     </table>
                 </j:otherwise>
-            </j:choose>
+                </j:choose>
+            </l:settings-subpage>
         </l:main-panel>
     </l:layout>
 </j:jelly>

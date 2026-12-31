@@ -91,7 +91,7 @@ public class ServiceAccountManagement extends ManagementLink {
         return HttpResponses.forwardToView(accountPage(id), "index");
     }
 
-    public AccountPage getDynamic(String id) throws IOException {
+    public Object getDynamic(String id) throws IOException {
         Jenkins.get().checkPermission(ServiceAccountPermissions.VIEW);
         return accountPage(id);
     }
@@ -157,8 +157,18 @@ public class ServiceAccountManagement extends ManagementLink {
         try {
             ServiceAccountStore.CreatedCredential credential =
                     store().createCredential(accountId, label, description, days, actor());
-            return HttpResponses.forwardToView(
-                    new CredentialCreatedPage(accountId, credential.username(), credential.secret()), "index");
+            ServiceAccountStore.CredentialSummary summary = store().listAccounts().stream()
+                    .filter(account -> account.id().equals(accountId))
+                    .flatMap(account -> account.credentials().stream())
+                    .filter(item -> item.id().equals(credential.id()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Created credential was not found"));
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("credentialId", credential.id());
+            response.put("credential", credentialMap(summary, true));
+            response.put("username", credential.username());
+            response.put("secret", credential.secret());
+            return jsonResponse(response, 201);
         } catch (IllegalArgumentException e) {
             return jsonError(400, e.getMessage());
         }
@@ -353,30 +363,7 @@ public class ServiceAccountManagement extends ManagementLink {
         public int getDefaultCredentialLifetimeDays() {
             return ServiceAccountConfiguration.get().getDefaultCredentialLifetimeDays();
         }
-    }
 
-    public static class CredentialCreatedPage {
-        private final String accountId;
-        private final String username;
-        private final String secret;
-
-        CredentialCreatedPage(String accountId, String username, String secret) {
-            this.accountId = accountId;
-            this.username = username;
-            this.secret = secret;
-        }
-
-        public String getAccountId() {
-            return accountId;
-        }
-
-        public String getUsername() {
-            return username;
-        }
-
-        public String getSecret() {
-            return secret;
-        }
     }
 
     public static class AuditLogPage {
