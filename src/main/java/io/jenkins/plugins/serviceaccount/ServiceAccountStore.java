@@ -576,7 +576,7 @@ public class ServiceAccountStore {
         private String accountId;
         private String principalName;
         private String credentialId;
-        private String credentialLabel;
+        private String credentialLabel; // lgtm[jenkins/plaintext-storage] This is a label, not a credential value.
         private String actor;
         private long timestamp;
 
@@ -636,7 +636,7 @@ public class ServiceAccountStore {
             String accountId,
             String principalName,
             String credentialId,
-            String credentialLabel,
+            String credentialLabel, // lgtm[jenkins/plaintext-storage] This is a label, not a credential value.
             String actor,
             long timestamp) {}
 }
